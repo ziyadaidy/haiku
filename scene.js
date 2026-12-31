@@ -204,12 +204,12 @@ window.makeScene = function (canvas, hooks) {
     return texture(c);
   }
 
-  const movers = [];
+  const movers = [], landPaint = paint.clone(), landGlow = glow.clone(), lit = {};
   function country() {
     M.reseed(23);
     const land = new T.Group(); land.position.y = TOP; scene.add(land);
     const base = new M.Bag(); base.box(2 * LAND + 0.24, TOP + 0.03, 2 * LAND + 0.24, '#5a3019', 0, 0, 0); base.box(2 * LAND + 0.1, 0.012, 2 * LAND + 0.1, '#ecdcb8', 0, TOP + 0.024, 0); scene.add(base.mesh(paint));
-    land.add(flat(2 * LAND, 2 * LAND, map(), 0, 0.045, 0));
+    const soil = flat(2 * LAND, 2 * LAND, map(), 0, 0.045, 0); land.add(soil); lit.land = land; lit.soil = soil.material;
     const b = new M.Bag(), g = new M.Bag(), P = M.pick;
     b.at(0, 0.045, 0, 0, () => g.at(0, 0.045, 0, 0, () => {
       const inRing = (x, z, k) => Math.pow((x - 0.05) / (1.18 * (k || 1)), 2) + Math.pow((z - 0.02) / (0.78 * (k || 1)), 2) < 1;
@@ -283,14 +283,14 @@ window.makeScene = function (canvas, hooks) {
       // wind farm towers
       for (const [x, z] of WIND) { b.cyl(0.007, 0.012, 0.52, '#fbfbf7', x, 0, z, 7); b.box(0.04, 0.02, 0.02, '#fbfbf7', x, 0.51, z); }
     }));
-    land.add(b.mesh(paint), g.mesh(glow, false));
+    land.add(b.mesh(landPaint), g.mesh(landGlow, false));
 
-    for (const [x, z] of WIND) { const s = new M.Bag(); for (let k = 0; k < 3; k++) { const a = k / 3 * 6.283; s.add(new T.BoxGeometry(0.014, 0.2, 0.004), '#ffffff', -Math.sin(a) * 0.1, Math.cos(a) * 0.1, 0, 0, 0, a); } const m = s.mesh(paint); m.position.set(x, 0.567, z + 0.014); land.add(m); movers.push(t => { m.rotation.z = t * 1.7 + x * 9; }); }
+    for (const [x, z] of WIND) { const s = new M.Bag(); for (let k = 0; k < 3; k++) { const a = k / 3 * 6.283; s.add(new T.BoxGeometry(0.014, 0.2, 0.004), '#ffffff', -Math.sin(a) * 0.1, Math.cos(a) * 0.1, 0, 0, 0, a); } const m = s.mesh(landPaint); m.position.set(x, 0.567, z + 0.014); land.add(m); movers.push(t => { m.rotation.z = t * 1.7 + x * 9; }); }
     const boat = (z0, len, off) => { const s = new M.Bag(); s.box(0.13, 0.018, 0.04, '#f7f3e8', 0, 0, 0); s.box(0.132, 0.006, 0.042, '#2f7ed8', 0, 0.012, 0); s.bar(0.01, 0.01, 0, 0.01, 0.16, 0, 0.004, '#8d6239'); const sail = new T.BufferGeometry(); sail.setAttribute('position', new T.Float32BufferAttribute([0.05, 0.03, 0, -0.07, 0.035, 0, 0.0, 0.25, 0, -0.07, 0.035, 0, 0.05, 0.03, 0, 0.0, 0.25, 0], 3)); sail.computeVertexNormals(); s.add(sail, '#ffffff', 0, 0, 0.004);
-      const m = s.mesh(paint); land.add(m); const go = t => { const z = z0 + Math.sin(t * 0.09 + off) * len; m.position.set(nileAt(z), 0.05, z); m.rotation.y = Math.PI / 2 + Math.sin(t * 0.4 + off) * 0.08; }; go(0); movers.push(go); };
+      const m = s.mesh(landPaint); land.add(m); const go = t => { const z = z0 + Math.sin(t * 0.09 + off) * len; m.position.set(nileAt(z), 0.05, z); m.rotation.y = Math.PI / 2 + Math.sin(t * 0.4 + off) * 0.08; }; go(0); movers.push(go); };
     boat(1.6, 0.35, 0); boat(2.55, 0.3, 2);
     const birds = new T.Group(), wing = new T.BufferGeometry(); wing.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0.016, 0.045, 0.012, 0, 0, 0, -0.016, 0, 0, 0.016, 0, 0, -0.016, -0.045, 0.012, 0], 3)); wing.computeVertexNormals();
-    for (let i = 0; i < 9; i++) { const m = new T.Mesh(wing, new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide })); m.position.set(0.32 + (i % 3) * 0.07, 0.78 + (i % 4) * 0.03, (i - 4) * 0.055); birds.add(m); } birds.position.set(-0.62, 0, 0.1); land.add(birds); movers.push(t => { birds.rotation.y = -t * 0.55; birds.children.forEach((m, i) => { m.scale.y = 1 + Math.sin(t * 9 + i) * 1.4; }); });
+    for (let i = 0; i < 9; i++) { const m = new T.Mesh(wing, new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide })); m.position.set(0.32 + (i % 3) * 0.07, 0.78 + (i % 4) * 0.03, (i - 4) * 0.055); birds.add(m); } birds.position.set(-0.62, 0, 0.1); land.add(birds); lit.birds = birds; movers.push(t => { birds.rotation.y = -t * 0.55; birds.children.forEach((m, i) => { m.scale.y = 1 + Math.sin(t * 9 + i) * 1.4; }); });
   }
   const WIND = [[1.78, 1.08], [1.92, 1.3], [1.7, 1.42]];
 
@@ -444,20 +444,21 @@ window.makeScene = function (canvas, hooks) {
   const wait = ms => new Promise(r => setTimeout(r, document.hidden ? 0 : (still ? ms * 0.6 : ms) / pace));
   function finishAll() { tweens.forEach(t => { t.step(1); t.done(); }); tweens.clear(); wake(true); }
   document.addEventListener('visibilitychange', () => { if (document.hidden) finishAll(); else { stir(); wake(true); } });
-  function stir() { awake = now() + 40000; wake(); }
+  function stir() { awake = now() + (fest ? 75000 : 40000); wake(); }
 
   function tick(t) {
     raf = 0; t = now();
-    const busy = tweens.size > 0, alive = !still && t < awake;
+    const busy = tweens.size > 0 || showing, alive = !still && t < awake;
     if (!busy && !dirty && alive && t - last < 32) { raf = requestAnimationFrame(tick); return; }
     tweens.forEach(w => { const k = Math.min(1, (t - w.t0) / w.ms); w.step(w.ease(k), k); if (k >= 1) { tweens.delete(w); w.done(); } });
     if (alive) movers.forEach(f => f(t / 1000));
+    if (fire && (showing || (fest && alive) || fire.busy)) festival(t, Math.min(0.05, (t - last) / 1000), showing || (fest && alive));
     if (spin && !drag && alive && now() > hold) { const w = Math.sin((t - born) * 0.00028) * 0.24; view.az += (w - view.az) * 0.06; }
     aim();
-    if (busy || shadows) { gl.shadowMap.needsUpdate = true; shadows = false; }
+    if (tweens.size || shadows) { gl.shadowMap.needsUpdate = true; shadows = false; }
     dirty = false; last = t;
     gl.render(scene, camera);
-    if (tweens.size || dirty || (alive && !document.hidden)) raf = raf || requestAnimationFrame(tick);
+    if (tweens.size || dirty || ((alive || showing || (fire && fire.busy)) && !document.hidden)) raf = raf || requestAnimationFrame(tick);
   }
 
   /* ---------- camera ---------- */
@@ -486,17 +487,20 @@ window.makeScene = function (canvas, hooks) {
       const v = { az: -goal.side * Math.PI / 2, el: wide ? 0.86 : 1.02, x: 0, z: 0 };
       v.dist = fits(v, [[-R, 0, -R], [R, 0, -R], [-R, 0, R], [R, 0, R], [0, 1.4, 0]], spin ? 26 : 8); return v;
     }
-    // follow a piece: big enough to read, turned so its side of the board faces you
-    const i = goal.at, side = goal.stuck ? 1 : sideOf(i), px = Math.max(74, Math.min(104, free.w / 5.1));
+    // follow a piece: big enough to read, turned so its side of the board faces you (and leaning back a little when there are fireworks to see)
+    const i = goal.at, side = goal.stuck ? 1 : sideOf(i), px = Math.max(74, Math.min(104, free.w / 5.1)) * (fest ? 0.93 : 1);
     const across = Math.max(-3.6, Math.min(3.6, i % 10 ? cellX(i) : 5.3)), half = free.w / px / 2, room = Math.max(0, R - half * 0.8);
-    const [x, z] = turned(side, Math.max(-room, Math.min(room, across)), Math.max(1.2, 5.45 - free.h / px * 0.36));
-    const v = { az: -side * Math.PI / 2, el: 0.92, x, z }; v.dist = HH / (2 * Math.tan(camera.fov * Math.PI / 360) * px);
+    const [x, z] = turned(side, Math.max(-room, Math.min(room, across)), Math.max(1.2, 5.45 - free.h / px * (fest ? 0.42 : 0.36)));
+    const v = { az: -side * Math.PI / 2, el: fest ? 0.8 : 0.92, x, z }; v.dist = HH / (2 * Math.tan(camera.fov * Math.PI / 360) * px);
     return v;
   }
   function look(ms) {
     if (drag || now() < hold) return Promise.resolve();
-    const to = target(), from = Object.assign({}, view), da = wrap(to.az - from.az), z0 = view.zoom;
-    if (!ms) { Object.assign(view, to, { zoom: 1 }); wake(); return Promise.resolve(); }
+    const to = target(); if (!ms) { Object.assign(view, to, { zoom: 1 }); wake(); return Promise.resolve(); }
+    return fly(to, ms);
+  }
+  function fly(to, ms) {
+    const from = Object.assign({}, view), da = wrap(to.az - from.az), z0 = view.zoom;
     const turnMs = ms + Math.abs(da) * 260;
     return tween(turnMs, k => { view.az = from.az + da * k; for (const q of ['el', 'dist', 'x', 'z']) view[q] = from[q] + (to[q] - from[q]) * k; view.zoom = z0 + (1 - z0) * k; });
   }
@@ -518,11 +522,39 @@ window.makeScene = function (canvas, hooks) {
     const r = canvas.getBoundingClientRect(); aim();
     ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
     const o = ray.ray.origin, d = ray.ray.direction, t = -o.y / d.y, x = o.x + d.x * t, z = o.z + d.z * t, far = Math.max(Math.abs(x), Math.abs(z));
+    if (fest && far < LAND + 0.1) { const y = 1.05, back = y / Math.tan(view.el); fire.launch({ x: x + Math.sin(view.az) * back, y, z: z + Math.cos(view.az) * back }); stir(); return; }
     if (far > H || far < IN || !hooks.pick) return;
     for (let s = 0; s < 4; s++) { let a = x, b = z; for (let i = 0; i < s; i++) [a, b] = [b, -a]; if (b >= IN && a >= -IN) return hooks.pick(a >= IN ? s * 10 : s * 10 + Math.min(9, Math.max(1, Math.ceil(IN - a)))); }
   }
   canvas.addEventListener('webglcontextlost', e => e.preventDefault());
   canvas.addEventListener('webglcontextrestored', () => wake(true));
+
+  /* ---------- New Year ---------- */
+
+  let fire = null, fest = false, gloom = false, nextUp = 0, showing = false; const eye = new T.Vector3(), span = (a, b) => a + Math.random() * (b - a);
+  function dusk() { // while there are fireworks it is night over the map, and every burst lights it up for a moment
+    const on = fest || showing, b = !on ? [1, 1, 1] : gloom ? [0.1, 0.13, 0.26] : [0.04, 0.058, 0.135], f = on ? fire.glow : [0, 0, 0], q = gloom ? 0.16 : 0.085;
+    landPaint.color.setRGB(b[0] + f[0] * q, b[1] + f[1] * q, b[2] + f[2] * q); lit.soil.color.copy(landPaint.color);
+    if (on) landGlow.color.set(0xffd072); else landGlow.color.copy(glow.color); lit.birds.visible = !on;
+  }
+  function openSky() { // a point on this screen that shows the map, and a height that keeps the rocket's foot on it
+    const bx = Math.sin(view.az), bz = Math.cos(view.az), far = (x, z) => Math.max(Math.abs(x), Math.abs(z));
+    for (let i = 0; i < 40; i++) {
+      const X = span(0.08, 0.92), Y = span(0.1, 0.88); if (showing === 'spelt' && Math.abs(X - 0.5) < 0.4 && Math.abs(Y - 0.55) < 0.27) continue;
+      ray.setFromCamera(eye.set((free.x + X * free.w) / W * 2 - 1, 1 - (free.y + Y * free.h) / HH * 2, 0), camera);
+      const o = ray.ray.origin, d = ray.ray.direction, t = (TOP - o.y) / d.y, x = o.x + d.x * t, z = o.z + d.z * t; if (far(x, z) > 2.95) continue;
+      let y = span(0.5, 1.7), s = y / Math.tan(view.el); while (y > 0.3 && far(x + bx * s, z + bz * s) > 3.05) { y *= 0.8; s = y / Math.tan(view.el); }
+      return { x: x + bx * s, y, z: z + bz * s };
+    }
+    return null;
+  }
+  function festival(t, dt, more) {
+    if (more && t > nextUp && !document.hidden) { // somewhere over the map that this screen can actually see
+      nextUp = t + (showing === 'spelt' ? span(380, 620) : showing ? span(170, 320) : span(620, 1500));
+      const p = openSky(); if (p) fire.launch(p);
+    }
+    fire.step(dt, gl.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360))); dusk();
+  }
 
   /* ---------- build it ---------- */
 
@@ -536,10 +568,24 @@ window.makeScene = function (canvas, hooks) {
       if (fresh) { gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
       look(0);
     },
+    party(on) { // the season: on from New Year's Eve, off by itself afterwards
+      if (still || !window.makeFireworks) return; fire = fire || window.makeFireworks(lit.land, small ? 1500 : 3200, (k, big) => { if (showing && hooks.sound) hooks.sound(k, big); });
+      if (fest === on) return; fest = on; dusk(); stir(); look(0);
+    },
+    async newYear(year) { // the big one: fly to the map, write the year over Cairo, then everything at once
+      if (!fire || showing) return; const nap = ms => new Promise(r => setTimeout(r, ms)), quarter = Math.PI / 2;
+      const to = { az: Math.round(view.az / quarter) * quarter, el: 0.8, x: 0, z: 0 }; to.dist = fits(to, [[-3.2, 0, -3.2], [3.2, 0, -3.2], [-3.2, 0, 3.2], [3.2, 0, 3.2], [0, 2.1, 0]], 4);
+      showing = true; hold = now() + 11800; stir(); fly(to, 900); await nap(700);
+      [-1.7, 0, 1.7].forEach(x => fire.launch({ x, y: 1.5, z: 0 }, true)); await nap(1150);
+      const m = camera.matrixWorld.elements; showing = 'spelt'; fire.spell(String(year), [Math.sin(view.az) * 1.35, 1.5, Math.cos(view.az) * 1.35], [m[0], m[1], m[2]], [m[4], m[5], m[6]], 4.9); await nap(4100);
+      showing = true; await nap(1800); for (const x of [-2.2, -1.1, 0, 1.1, 2.2]) { fire.launch({ x, y: span(1.2, 1.9), z: span(-1, 0.6) }, true); await nap(130); }
+      await nap(1500); showing = false; hold = 0; dusk(); await look(900);
+    },
     night(on) {
+      gloom = on;
       sky.color.set(on ? 0xb4c8e6 : 0xffffff).convertSRGBToLinear(); sky.groundColor.set(on ? 0x5f6d86 : 0xffe9c9).convertSRGBToLinear(); sky.intensity = on ? 0.74 : 0.68;
       sun.color.set(on ? 0xbcd2ff : 0xfff1d6).convertSRGBToLinear(); sun.intensity = on ? 0.36 : 0.62; glow.color.set(on ? 0xffd072 : 0x6f93a3); if (!on) glow.color.convertSRGBToLinear();
-      wake(true);
+      if (fire) dusk(); else landGlow.color.copy(glow.color); wake(true);
     },
     pace(k) { pace = k; },
     spin(k) { spin = k; if (k) { stir(); look(0); } },

@@ -12,6 +12,7 @@ It is a plain website with no server of its own. Phones find each other through 
 | --- | --- |
 | `engine.js` | The rules, places, prices, cards and computer players |
 | `scene.js`, `models.js` | The 3D board and pieces |
+| `fireworks.js` | New Year fireworks over the map, from 31 December to 2 January |
 | `app.js` | The screens |
 | `relay.js` | Playing from separate phones |
 

@@ -53,10 +53,12 @@ const Snd = {
     const c = this.c, n = Math.floor(c.sampleRate * (len || 0.04)), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
     const s = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; q.type = 'bandpass'; q.frequency.value = f; q.Q.value = 1.4; g.gain.value = vol; s.connect(q).connect(g).connect(c.destination); s.start(c.currentTime + at);
   },
+  boom(big) { this.tone(big ? 95 : 130, 0, big ? 0.5 : 0.3, 'sine', big ? 0.2 : 0.09, 42); this.knock(0, 240, big ? 1.1 : 0.5, 0.2); for (let i = 0; i < (big ? 12 : 6); i++) this.knock(0.16 + Math.random() * 0.6, 3200 + Math.random() * 2600, 0.12, 0.018); },
   horn(at, len) { this.tone(392, at, len, 'sawtooth', 0.03); this.tone(494, at, len, 'sawtooth', 0.03); },
-  play(k) {
+  play(k, big) {
     if (!prefs.sound || !this.c || document.hidden) return;
     if (k === 'dice') for (let i = 0; i < 9; i++) this.knock(0.05 + i * 0.1 + Math.random() * 0.04, 1700 + Math.random() * 1300, 0.9 * Math.pow(0.86, i));
+    if (k === 'boom') this.boom(big);
     if (k === 'step') this.knock(0, 900 + Math.random() * 300, 0.35);
     if (k === 'gain') { this.tone(1175, 0, 0.09); this.tone(1568, 0.07, 0.2); }
     if (k === 'lose') { this.tone(330, 0, 0.12, 'triangle'); this.tone(247, 0.1, 0.2, 'triangle'); }
@@ -384,7 +386,7 @@ function waiting(a) {
   const p = S.players[a], away = online && !p.bot && Net.room && !Net.here(online.id, p.id), name = esc(p.name);
   const act = { roll: 'has the dice', buy: 'is deciding', auction: 'is bidding', trade: 'is thinking about it', debt: 'is looking for cash', done: 'is finishing up', card: 'is reading' }[S.phase];
   const speed = p.bot ? `<button class="alt" data-do="fast">${prefs.fast ? 'Normal speed' : 'Speed it up'}</button>` : away ? `<button class="alt" data-do="cover" data-p="${a}">${name} is away. Let the computer play</button>` : '';
-  const me = online ? mySeat() : -1, covered = me >= 0 && S.players[me].bot && !S.players[me].out ? '<button class="go" data-do="back">Take my seat back</button>' : online && me < 0 && openSeats().length ? '<button class="go" data-do="sitin">Take a seat</button>' : '';
+  const me = online ? mySeat() : -1, covered = me >= 0 && S.players[me].bot && !S.players[me].out ? '<button class="go" data-do="back">Take my seat back</button>' : online && me < 0 && looking() ? '<p class="quiet wide">You’re watching. To play, ask for an Editor invitation by email.</p>' : online && me < 0 && openSeats().length ? '<button class="go" data-do="sitin">Take a seat</button>' : '';
   const top = S.phase === 'card' ? card(S.card.deck, S.card.id) : S.phase === 'buy' ? bill(p.pos) : S.phase === 'auction' ? lead(S.auction) + ring(S.auction) : '';
   return `<h2>${name} ${act}${dots}</h2>${top || tale('', 3).replace('tale', 'tale after') + matrix()}${covered || speed ? `<div class="foot"><div class="row">${covered}${speed}</div></div>` : ''}`;
 }
@@ -563,18 +565,21 @@ function tableSeats() { // people from the shared list, people announced to the 
 function phones() {
   if (!Net.pid) return `<p>Connecting${dots}</p>`;
   if (web()) return webPhones();
-  if (!Net.db) return '<p>Playing from separate phones needs everyone signed in to Claude, with this page opened there. Playing on one screen works anywhere.</p>';
+  if (!Net.db) return '<p>To play from your own phone, sign in to Claude and open the invitation you got by email. No invitation yet? Ask whoever sent you this link for one. Playing on one screen works without any of that.</p>';
   const me = `<h3>You</h3><div class="seat" style="grid-template-columns:48px minmax(0,1fr);--c:${COLORS[0]}"><button class="tok" data-do="mytoken" aria-label="${TOKENS[myToken()]}. Change token" title="${TOKENS[myToken()]}">${face(myToken())}</button><input id="nick" maxlength="14" autocomplete="off" placeholder="Your name" value="${esc(nick())}" aria-label="Your name"></div>`;
   if (lobby.id) {
     const t = lobby.table; if (!t) return `<p>Finding the table${dots}</p><button class="alt" data-do="stand">Back</button>`;
-    const host = t.host === Net.pid, who = tableSeats();
+    const host = t.host === Net.pid, who = tableSeats(), seated = who.some(s => s.id === Net.pid);
     return `<h3>${esc(t.name)}’s table</h3><ul class="seats">${who.map((s, i) => `<li class="seat" style="grid-template-columns:48px minmax(0,1fr) auto;--c:${COLORS[i]}"><span class="tok">${face(s.token)}</span><b>${esc(s.name)}${s.id === Net.pid ? ', you' : ''}</b>${s.bot && host ? `<button class="kind" data-do="unbot" data-i="${(t.bots || []).indexOf(s.bot)}">Remove</button>` : `<span class="quiet">${s.bot ? 'Computer' : s.id === t.host ? 'Host' : ''}</span>`}</li>`).join('')}</ul>
-    ${host ? `<div class="row">${who.length < 6 && (t.bots || []).length < 5 ? '<button class="alt" data-do="bot">Add a relative</button>' : ''}</div>${invite()}${rulesForm(opts)}<button class="go" data-do="deal" ${who.length < 2 ? 'disabled' : ''}>${who.length < 2 ? 'Waiting for someone to sit' : 'Yalla, start'}</button>` : `<p>Waiting for ${esc(t.name)} to start${dots}</p>`}<button class="alt" data-do="stand">${host ? 'Close the table' : 'Get up'}</button>`;
+    ${host ? `<div class="row">${who.length < 6 && (t.bots || []).length < 5 ? '<button class="alt" data-do="bot">Add a relative</button>' : ''}</div>${invite()}${rulesForm(opts)}<button class="go" data-do="deal" ${who.length < 2 ? 'disabled' : ''}>${who.length < 2 ? 'Waiting for someone to sit' : 'Yalla, start'}</button>` : seated ? `<p>Waiting for ${esc(t.name)} to start${dots}</p>` : looking() ? notYet(t.name) : who.length < 6 ? `${me}<button class="go" data-do="sitdown">Sit down</button>` : '<p>This table is full. When the game starts you can watch from here.</p>'}<button class="alt" data-do="stand">${host ? 'Close the table' : seated ? 'Get up' : 'Back'}</button>`;
   }
-  const list = lobby.list, row = t => { const open = t.status === 'open'; return `<li class="table"><b>${esc(t.name)}’s table</b><small>${open ? 'Waiting to start' : t.status === 'over' ? 'Finished' : `Playing, round ${+t.round || 1}`}</small><button class="alt" data-do="sit" data-id="${esc(t.id)}">${open ? 'Sit down' : 'Open'}</button></li>`; };
-  return `${me}<button class="go" data-do="opentable">Open a table</button>${lobby.fail ? `<p>${lobby.fail}</p>` : list === null ? `<p>Looking for tables${dots}</p>${lobby.slow ? '<p class="quiet">This is taking longer than usual. Still trying.</p>' : ''}` : list.length ? `<h3>Tables</h3><ul class="seats">${list.map(row).join('')}</ul>` : '<p class="quiet">No tables yet. Open one, then your brothers will see it here.</p>'}${invite()}`;
+  const list = lobby.list && lobby.list.slice().sort((a, b) => Net.here(b.id, b.host) - Net.here(a.id, a.host)), row = t => { const open = t.status === 'open'; return `<li class="table"><b>${esc(t.name)}’s table</b><small>${open ? (!Net.room || Net.here(t.id, t.host) ? 'Waiting to start' : 'Whoever opened it isn’t here now') : t.status === 'over' ? 'Finished' : `Playing, round ${+t.round || 1}`}</small><button class="${open ? 'go' : 'alt'}" data-do="sit" data-id="${esc(t.id)}">${open ? 'Sit down' : 'Open'}</button></li>`; };
+  const waiting = list && list.some(t => t.status === 'open'), start = looking() ? '' : `<button class="${waiting ? 'alt' : 'go'}" data-do="opentable">Open ${waiting ? 'another' : 'a'} table</button>`;
+  return `${looking() ? notYet() : me}${waiting ? '' : start}${lobby.fail ? `<p>${lobby.fail}</p>` : list === null ? `<p>Looking for tables${dots}</p>${lobby.slow ? '<p class="quiet">This is taking longer than usual. Still trying.</p>' : ''}` : list.length ? `<h3>Tables</h3><ul class="seats">${list.map(row).join('')}</ul>` : '<p class="quiet">No tables yet. Open one, then your brothers will see it here.</p>'}${waiting ? start : ''}${looking() ? '' : invite()}`;
 }
-const invite = () => `<div class="table" style="background:var(--soft)"><b>Getting your brothers in</b><small>Use Share, invite each of them by email and make them an Editor. They open the same link, signed in to Claude, and pick your table.</small><claude-share style="grid-area:1/2/3/3"></claude-share></div>`;
+const invite = () => `<div class="table" style="background:var(--soft)"><b>Getting your brothers in</b><small>Press Share, type a brother’s email, choose Editor, then Invite. He opens the invitation, signs in to Claude and picks your table. The public link on its own only lets people watch. Sharing works in a browser or on a computer, not in the Claude phone app.</small><claude-share style="grid-area:1/2/3/3"></claude-share></div>`;
+const looking = () => !web() && Net.onlyLooking();
+const notYet = who => `<div class="table" style="grid-template-columns:1fr"><b>You can watch, but not play yet</b><small>This link only lets you look. Ask ${esc(who || 'whoever sent it')} to press Share, invite your email and choose Editor. Then open the invitation in your email and come back here.</small></div>`;
 
 /* the version anyone can open: a table is a link */
 const tableLink = id => location.href.split('#')[0] + '#' + id, codeText = id => (id.slice(0, 3) + ' ' + id.slice(3)).toUpperCase();
@@ -665,7 +670,7 @@ const DO = {
   sitin() { open('sitin'); },
   takeseat(d) { const i = +d.p, p = S.players[i]; if (!p.id && !named()) return; dlg.close(); if (!running) move({ type: 'seat', p: i, bot: '', id: Net.pid, name: p.id ? '' : nick() }); },
   code() { const c = ($('#code').value || '').toLowerCase().replace(/[^a-z0-9]/g, ''); if (c.length !== 6) { toast('A table code has six letters and numbers.'); $('#code').focus(); return; } joinTable(c); },
-  async sitdown(d, btn) { const n = named(); if (!n) return; btn.disabled = true; await Net.sit(lobby.id, { name: n, token: myToken() }); soft(); },
+  async sitdown(d, btn) { const n = named(); if (!n) return; btn.disabled = true; await Net.sit(lobby.id, { name: n, token: myToken() }); if (!web() && Net.canWrite === false) await Net.settled(); home(); },
   async copy(d) { const l = tableLink(d.id); try { await navigator.clipboard.writeText(l); toast('Link copied. Paste it to your brothers.'); } catch (e) { const f = $('#link'); if (f) { f.hidden = false; f.focus(); f.select(); } toast('Copy the link from the box.'); } },
   again() { const st = E.newGame(S.players.map(p => ({ name: p.name, token: p.token, bot: p.bot })), S.opts); begin(st); },
   tab(d) { tab = d.t; store.set('tab', tab); lastLook = ''; home(); if (tab === 'phones') Net.start().then(() => { watchList(); soft(); }); },
@@ -677,8 +682,8 @@ const DO = {
   start() { begin(E.newGame(seats.map((s, i) => ({ name: title(s, i), token: s.token, bot: s.bot || '' })), opts)); },
   resume() { const g = store.get('game', null); if (g && g.S) begin(g.S); else home(); },
   mytoken() { store.set('token', (myToken() + 1) % TOKENS.length); lastLook = ''; home(); },
-  async opentable(d, btn) { const n = named(); if (!n) return; btn.disabled = true; try { const id = await Net.open({ name: n, token: myToken() }); if (id) joinTable(id); else { toast('You can sit at a table here, but not open one. Ask whoever shared this to make you an Editor.'); btn.disabled = false; } } catch (e) { toast('The table didn’t open. Try again in a moment.'); btn.disabled = false; } },
-  async sit(d, btn) { const n = named(); if (!n) return; btn.disabled = true; const t = (lobby.list || []).find(x => x.id === d.id); try { if (t && t.status === 'open') await Net.sit(d.id, { name: n, token: myToken() }); else Net.tell({ table: d.id }); joinTable(d.id); } catch (e) { toast('Couldn’t sit down. Try again in a moment.'); btn.disabled = false; } },
+  async opentable(d, btn) { const n = named(); if (!n) return; btn.disabled = true; const old = web() ? [] : (lobby.list || []).filter(t => t.host === Net.pid && t.status === 'open'); try { const id = await Net.open({ name: n, token: myToken() }); if (id) { joinTable(id); old.forEach(t => Net.close(t.id)); } else if (await Net.settled(), looking()) home(); else { toast('You can sit at a table here, but not open one. Ask whoever shared this to make you an Editor.'); btn.disabled = false; } } catch (e) { toast('The table didn’t open. Try again in a moment.'); btn.disabled = false; } },
+  async sit(d, btn) { const n = named(); if (!n) return; btn.disabled = true; const t = (lobby.list || []).find(x => x.id === d.id); try { if (t && t.status === 'open') { await Net.sit(d.id, { name: n, token: myToken() }); if (Net.canWrite === false) await Net.settled(); } else Net.tell({ table: d.id }); joinTable(d.id); } catch (e) { toast('Couldn’t sit down. Try again in a moment.'); btn.disabled = false; } },
   async stand() { await leaveTable(); home(); },
   bot() { const t = lobby.table, b = Object.keys(E.BOTS).find(x => !(t.bots || []).includes(x)); if (b) Net.edit(t.id, { bots: (t.bots || []).concat(b) }); },
   unbot(d) { const t = lobby.table; Net.edit(t.id, { bots: t.bots.filter((_, i) => i !== +d.i) }); },
@@ -704,6 +709,22 @@ document.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Ent
 
 /* ---------- opening up ---------- */
 
+/* New Year: fireworks over the map from 31 December to 2 January, by the clock on each phone.
+   The big show plays at midnight, and when you open the game in the first two days of the year. */
+const season = d => (d.getMonth() === 11 && d.getDate() === 31) || (d.getMonth() === 0 && d.getDate() <= 2);
+let wished = 0;
+function party(opening) {
+  if (!scene.party) return; const d = new Date(), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1); scene.party(season(d));
+  clearTimeout(party.t); party.t = setTimeout(() => { party(); if (next.getMonth() === 0 && next.getDate() === 1 && !document.hidden && Date.now() - next < 3e5) wish(next.getFullYear()); }, next - d + 60);
+  if (opening && season(d) && !d.getMonth() && (!S || Date.now() - store.get('wished', 0) > 108e5)) setTimeout(() => wish(d.getFullYear()), 1100);
+}
+function wish(year) {
+  if (Date.now() - wished < 6e4) return; wished = Date.now(); store.set('wished', wished);
+  const w = $('#wish'); w.innerHTML = `<span lang="ar">كل سنة وانتم طيبين</span><small>Happy New Year ${year}!</small>`; w.classList.remove('show'); void w.offsetWidth; w.classList.add('show');
+  $('#said').textContent = `Happy New Year ${year}!`; scene.newYear(year);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && scene) party(); });
+
 function fitView() { if (!scene || scene.flat) return; const r = $('#view').getBoundingClientRect(), c = $('#board'); if (r.width > 10 && r.height > 10) scene.size(c.clientWidth || innerWidth, c.clientHeight || innerHeight, { x: r.left, y: r.top, w: r.width, h: r.height }); }
 const dark = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : { matches: false };
 function dress() { const t = root.dataset.theme, n = t ? t === 'dark' : dark.matches; root.classList.toggle('night', n); if (scene) scene.night(n); }
@@ -714,16 +735,18 @@ async function start(data) {
   const letters = document.fonts && document.fonts.load ? Promise.all(['900 40px Cairo', '700 40px Cairo', '600 40px Cairo', '400 40px Rakkas'].map(f => document.fonts.load(f, 'يلا Aa'))).then(() => true, () => false) : Promise.resolve(false);
   const early = await Promise.race([letters, nap(2500).then(() => false)]);
   await new Promise(r => setTimeout(r, 30));
-  scene = (window.makeScene && !window.__flat && window.makeScene($('#board'), { sound: k => Snd.play(k), pick: i => { if (S) open('place', i); } })) || flatScene();
+  scene = (window.makeScene && !window.__flat && window.makeScene($('#board'), { sound: (k, big) => Snd.play(k, big), pick: i => { if (S) open('place', i); } })) || flatScene();
   if (!early) letters.then(() => scene.letterBoard());
   if (scene.portrait) faces = TOKENS.map((_, i) => scene.portrait(i));
   dress(); fitView(); new ResizeObserver(fitView).observe($('#view')); addEventListener('resize', fitView);
   buttons(); home();
   if (data && data.S && !data.table) begin(data.S);
+  party(true);
   const net = Net.start(); if (tab === 'phones') net.then(() => { watchList(); soft(); });
   net.then(async () => {
     const asked = web() && (location.hash.match(/^#([a-z0-9]{6})$/i) || [])[1], id = asked ? asked.toLowerCase() : (data && data.table) || store.get('table', null);
     if (id && Net.db && !S) { tab = 'phones'; watchList(); if (!web()) Net.tell({ table: id }); joinTable(id); return; }
+    if (!web() && Net.db && Net.user && !S && store.get('tab', null) === null && document.activeElement === document.body && !(await Net.user.isOwner())) { tab = 'phones'; lastLook = ''; watchList(); home(); return; } // someone you sent it to
     if (!Net.db || !Net.user || S || store.get('game', null)) return; // a game left on another device
     try { const d = await Net.db.doc('data/users/' + Net.pid + '/solo').get(), g = d.exists && d.data(); if (g && g.S && !S) { store.set('game', { at: g.at, S: g.S }); if (tab === 'one') home(); } } catch (e) { /* nothing saved elsewhere */ }
   });
