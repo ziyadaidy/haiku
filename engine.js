@@ -554,6 +554,10 @@ const DO = {
     if (a.name) pl.name = String(a.name).slice(0, 14);
     emit(st, 'seat', { p: a.p, bot: pl.bot, was: pl.name === was ? '' : was });
   },
+  gift(st, a) {
+    need(st.players[a.p] && !st.players[a.p].out && a.amt > 0 && a.amt <= 5000 && st.phase !== 'over', 'Not now');
+    pay(st, BANK, a.p, a.amt, 'card');
+  },
   stop(st) { need(st.phase !== 'over', 'Already over'); finish(st); }
 };
 

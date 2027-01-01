@@ -107,10 +107,33 @@ function drives() { // which phone plays the computer's turns
 }
 const die = () => { const b = new Uint8Array(1); do crypto.getRandomValues(b); while (b[0] >= 252); return 1 + b[0] % 6; };
 
+/* ---------- between us ----------
+   Help for whoever has unlocked it on this phone: tap the name of the game five times and give the word.
+   It stays on this phone. Nothing about it goes into the shared game. */
+
+const rig = Object.assign({ open: false, level: 1.4, seat: -1 }, store.get('luck', {})); let nextThrow = 0;
+const keepRig = () => store.set('luck', { open: rig.open, level: rig.level, seat: rig.seat });
+const LEVELS = [[0, 'Off'], [1.4, 'A bit'], [2, 'A lot'], [3, 'Can’t lose']];
+const rightWord = w => [...w.trim().toLowerCase()].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) === 2696166779;
+function favoured() { // the seat this phone looks after, or -1
+  if (!rig.open || !S || !window.Luck) return -1; if (online) return mySeat();
+  const p = S.players; return p[rig.seat] && !p[rig.seat].bot ? rig.seat : p.findIndex(x => !x.bot);
+}
+function throwDice() {
+  const fair = () => [die(), die()], me = favoured(); if (me < 0 || S.turn !== me || S.players[me].bot) return fair();
+  const want = nextThrow; nextThrow = 0; if (want) return window.Luck.exactly(want, !!S.players[me].stuck);
+  const tries = Math.floor(rig.level) + (Math.random() < rig.level % 1 ? 1 : 0); return tries > 1 ? window.Luck.best(E, S, me, tries, fair) : fair();
+}
+let taps = [];
+document.addEventListener('pointerup', e => { // not click: iPhones don't report clicks on plain text
+  if (!e.target.closest || !e.target.closest('#bar h1, .poster')) return;
+  const t = Date.now(); taps = taps.filter(x => t - x < 4000).concat(t); if (taps.length > 4) { taps = []; setTimeout(() => open('luck'), 350); }   // a moment later, so the last tap can't close it again
+});
+
 /* ---------- making a move ---------- */
 
 function move(a) {
-  if (!S) return; if (a.type === 'roll') a.dice = [die(), die()];
+  if (!S) return; if (a.type === 'roll') a.dice = throwDice();
   if (online && !Net.linked()) { toast('No connection right now. Trying again…'); return; }
   if (online && Net.canWrite === false) { Net.ask(S.v, a); waitForHost(); return; }
   apply(a);
@@ -250,7 +273,7 @@ function tell(e, st) {
 /* after things settle: let the computer play, or wait for a person */
 function then() {
   clearTimeout(timer); if (!S || S.phase === 'over' || running) return;
-  if (dlg.open) sheetAgain();
+  if (dlg.open && !$('#word', dlg)) sheetAgain();
   myTurn(); relay(); if (running) return;
   const a = E.actor(S); if (!S.players[a].bot) return;
   if (online && !drives()) { const v = S.v; timer = setTimeout(() => { if (S && S.v === v && Net.canWrite !== false && Net.linked() && !running) apply(auto()); }, 14000 + Math.random() * 6000); return; }
@@ -489,6 +512,18 @@ const SHEET = {
     if (!online || mySeat() >= 0) return null;
     return ['Take a seat', `<p>The game has started, but you can still get in. Take over from a relative, or pick yourself if you were already playing.</p><label class="field"><span>Your name</span><input id="nick" maxlength="14" autocomplete="off" value="${esc(nick())}"></label><ul class="lots">${openSeats().map(i => { const p = S.players[i]; return `<li class="lot" style="--g:${COLORS[i]}"><i></i><span><b>${esc(p.name)}</b><small>${fmt(p.cash)}, ${E.ownedBy(S, i).length} place${E.ownedBy(S, i).length === 1 ? '' : 's'}. ${p.id ? 'Away right now' : 'Played by the computer'}</small></span><span class="acts"><button data-do="takeseat" data-p="${i}">${p.id ? 'That’s me' : 'Take over'}</button></span></li>`; }).join('') || '<li class="quiet">Every seat is taken. You can watch.</li>'}</ul>`];
   },
+  luck() {
+    if (!rig.open) return ['Between us', '<label class="field"><span>What’s the word?</span><input id="word" autocomplete="off" autocapitalize="none" spellcheck="false"></label><button class="go" data-do="word">Go on</button>'];
+    const me = favoured(), p = me >= 0 ? S.players[me] : null, people = S && !online ? S.players.map((q, i) => i).filter(i => !S.players[i].bot && !S.players[i].out) : [];
+    const spots = p && !p.out && S.phase !== 'over' ? [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(n => !p.stuck || n % 2 === 0).map(n => {
+      const s = (p.pos + n) % 40, sp = E.SPACES[s], o = S.own[s], note = !sp.price ? { tax: 'Pay ' + fmt(sp.amt || 0), luck: 'A card', family: 'A card', goto: 'Sends you to the Ring Road', ahwa: S.opts.pot ? `Gam’eya, ${fmt(S.pot)}` : 'Rest', yalla: 'Salary', ring: 'Just passing' }[sp.t] : !o ? `For sale, ${fmt(sp.price)}` : o.p === me ? 'Yours' : o.m ? 'Mortgaged, free' : `Rent ${fmt(E.rentOf(S, s, n))}`;
+      return `<button class="lot" id="nt${n}" style="--g:${colour(s)}" data-do="nextthrow" data-n="${n}" aria-pressed="${nextThrow === n}"><i></i><span><b>${n}: ${sp.name}</b><small>${note}</small></span></button>`; }).join('') : '';
+    return ['Between us', `${people.length > 1 ? `<h3>You are</h3><div class="tabs">${people.map(i => `<button data-do="iam" data-p="${i}" aria-pressed="${i === me}">${esc(S.players[i].name)}</button>`).join('')}</div>` : ''}
+      <h3>Lucky dice</h3><div class="tabs">${LEVELS.map(([v, t]) => `<button data-do="level" data-v="${v}" aria-pressed="${rig.level === v}">${t}</button>`).join('')}</div><p class="quiet">Your throws land kindly more often. They look like any others.</p>
+      ${spots ? `<h3>Your next throw</h3><p class="quiet">${p.stuck ? 'You’re in traffic, so it will be a double.' : 'Pick where to land. It works once.'}</p><div class="deal picks">${spots}</div>
+      <h3>Pocket money</h3><button class="alt" data-do="gift" ${S.turn === me && ['roll', 'buy', 'done', 'debt'].includes(S.phase) && !running ? '' : 'disabled'}>Collect ${fmt(2000)}</button><p class="quiet">On your turn only. Everyone sees this one arrive.</p>` : '<p class="quiet">More appears here once a game is on.</p>'}
+      <button class="link" data-do="forget">Lock this again</button>`];
+  },
   log() { return ['What happened', `<ul class="tale">${lines.map(l => `<li style="font-size:16px;font-weight:400">${esc(l)}</li>`).join('') || '<li>Nothing yet.</li>'}</ul>`]; }
 };
 const RULES = () => { const o = S ? S.opts : opts; return [
@@ -668,6 +703,11 @@ const DO = {
     if (online) leaveSeat(); quit();
   },
   sitin() { open('sitin'); },
+  word() { const ok = rightWord($('#word').value); if (ok) { rig.open = true; keepRig(); sheetAgain(true); } else dlg.close(); },
+  level(d) { rig.level = +d.v; keepRig(); sheetAgain(); }, iam(d) { rig.seat = +d.p; nextThrow = 0; keepRig(); sheetAgain(); },
+  nextthrow(d) { nextThrow = nextThrow === +d.n ? 0 : +d.n; sheetAgain(); },
+  gift() { const me = favoured(); if (me >= 0 && S.turn === me && !running) { dlg.close(); move({ type: 'gift', p: me, amt: 2000 }); } },
+  forget() { rig.open = false; rig.level = 1.4; nextThrow = 0; keepRig(); dlg.close(); },
   takeseat(d) { const i = +d.p, p = S.players[i]; if (!p.id && !named()) return; dlg.close(); if (!running) move({ type: 'seat', p: i, bot: '', id: Net.pid, name: p.id ? '' : nick() }); },
   code() { const c = ($('#code').value || '').toLowerCase().replace(/[^a-z0-9]/g, ''); if (c.length !== 6) { toast('A table code has six letters and numbers.'); $('#code').focus(); return; } joinTable(c); },
   async sitdown(d, btn) { const n = named(); if (!n) return; btn.disabled = true; await Net.sit(lobby.id, { name: n, token: myToken() }); if (!web() && Net.canWrite === false) await Net.settled(); home(); },
@@ -705,7 +745,7 @@ document.addEventListener('change', e => {
   const t = e.target; if (/^bot-/.test(t.id)) { seats[+t.dataset.i].bot = t.value; keepSeats(); }
   const m = { 'o-rounds': 'rounds', 'o-cash': 'cash' }[t.id], c = { 'o-pot': 'pot', 'o-auctions': 'auctions', 'o-double': 'double' }[t.id]; if (m) opts[m] = +t.value; if (c) opts[c] = t.checked; if (m || c) store.set('opts', opts);
 });
-document.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && document.activeElement === document.body && S && !dlg.open) { const g = $('#panel .go:not(:disabled)'); if (g) { e.preventDefault(); g.click(); } } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'word') { e.preventDefault(); DO.word(); return; } if ((e.key === ' ' || e.key === 'Enter') && document.activeElement === document.body && S && !dlg.open) { const g = $('#panel .go:not(:disabled)'); if (g) { e.preventDefault(); g.click(); } } });
 
 /* ---------- opening up ---------- */
 

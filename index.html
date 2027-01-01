@@ -49,6 +49,8 @@ button:disabled{opacity:.45;cursor:default}
 #bar button:hover{background:rgba(255,255,255,.28)}.night #bar button:hover{background:rgba(255,255,255,.1)}
 #bar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #bar h1{min-width:0;overflow:hidden}
+#bar h1,.poster{touch-action:manipulation;-webkit-user-select:none;user-select:none;cursor:default}
+.picks .lot{min-height:50px}
 claude-share,claude-comment,claude-people{--claude-color:var(--ink);--claude-background:transparent;--claude-height:36px;--claude-radius:10px}
 
 #app[data-at=play] #bar,#app[data-at=play] #players{background:var(--ground)}
@@ -267,6 +269,7 @@ summary{font-weight:700;min-height:44px;display:flex;align-items:center;cursor:p
 <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
 <script src="three.min.js"></script>
 <script src="engine.js"></script>
+<script src="luck.js"></script>
 <script src="models.js"></script>
 <script src="fireworks.js"></script>
 <script src="scene.js"></script>
